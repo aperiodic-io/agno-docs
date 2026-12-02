@@ -1,0 +1,84 @@
+---
+title: Aperiodic
+description: AperiodicTools give an Agent point-in-time market microstructure, liquidity and order-flow data for perpetual futures on Binance, OKX and Hyperliquid.
+---
+
+**AperiodicTools** let an Agent search for perpetual futures contracts and read their price bars, derivatives data (funding, open interest, basis) and order flow and liquidity metrics from [Aperiodic](https://aperiodic.io). Covered markets are crypto, tokenized stocks, indices and commodities on Binance, OKX and Hyperliquid, delisted contracts included.
+
+Every tool answers with a compact JSON summary sized for a model's context (row count, first and last interval, per-column statistics and the latest rows), not the full series. For the full data, call the [`aperiodic` Python client](https://github.com/aperiodic-io/client) directly.
+
+## Prerequisites
+
+The toolkit needs the `aperiodic` Python client, which requires Python 3.11 or newer.
+
+```shell
+uv pip install -U agno openai "aperiodic[pandas]"
+```
+
+An API key is optional. Without one, the tools use Aperiodic's public preview, which serves only a small fixed sample (listed in the [catalog](https://aperiodic.io/catalog#preview)). A free account key covers a fixed sample of markets and dates, and paid plans cover more; see [pricing](https://aperiodic.io/pricing). Make a key at [aperiodic.io/home/api](https://aperiodic.io/home/api) and set it:
+
+```shell
+export APERIODIC_API_KEY=your_api_key
+```
+
+The key saved by `aperiodic.login()` is also used when neither the argument nor the environment variable is set.
+
+## Example
+
+```python cookbook/91_tools/aperiodic_tools.py
+from agno.agent import Agent
+from agno.tools.aperiodic import AperiodicTools
+
+agent = Agent(
+    name="Market Microstructure Agent",
+    tools=[AperiodicTools()],
+    instructions=[
+        "Use aperiodic_symbol_search when you are unsure of a symbol id or the dates it covers.",
+        "Pick a coarse interval for long date ranges.",
+        "Quote the numbers the tools return and name the exchange, symbol and UTC dates they cover.",
+        "If a tool reports a plan or preview limit, say so instead of guessing.",
+    ],
+    markdown=True,
+)
+
+agent.print_response(
+    "How did BTC-USDT perpetual price move on Binance on 1 May 2025, using 1h bars?",
+    stream=True,
+)
+```
+
+## Toolkit Params
+
+| Parameter              | Type             | Default  | Description                                                                                                                      |
+| ---------------------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `api_key`              | `Optional[str]`  | `None`   | Aperiodic API key. If not provided, uses the `APERIODIC_API_KEY` environment variable, then the key saved by `aperiodic.login()` |
+| `preview`              | `Optional[bool]` | `None`   | `None` uses a key when one is found, else the public preview. `True` always uses the preview. `False` requires a key             |
+| `max_bars`             | `int`            | `250000` | Largest request, in intervals, the data tools accept. Larger requests are refused with a message asking for a coarser interval   |
+| `cache_seconds`        | `float`          | `3600.0` | How long symbol lists are reused before being fetched again                                                                      |
+| `enable_symbol_search` | `bool`           | `True`   | Enable `aperiodic_symbol_search`                                                                                                 |
+| `enable_ohlcv`         | `bool`           | `True`   | Enable `aperiodic_ohlcv`                                                                                                         |
+| `enable_derivatives`   | `bool`           | `True`   | Enable `aperiodic_derivatives`                                                                                                   |
+| `enable_metrics`       | `bool`           | `True`   | Enable `aperiodic_metrics`                                                                                                       |
+| `all`                  | `bool`           | `False`  | Enable all tools. Overrides the individual flags when `True`                                                                     |
+
+## Toolkit Functions
+
+| Function                  | Description                                                                                                                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aperiodic_symbol_search` | Find symbol ids for an asset by ticker or common name (for example `TSLA`, `gold`, `BTC-USDT`), with the first and last UTC day Aperiodic has data for each contract                      |
+| `aperiodic_ohlcv`         | OHLCV price bars for a contract, summarized, with the whole range as one bar                                                                                                              |
+| `aperiodic_derivatives`   | Funding, open interest, basis or derivative prices (`metric`) for a contract, summarized                                                                                                  |
+| `aperiodic_metrics`       | Order flow, liquidity and microstructure metrics (`flow`, `trade_size`, `impact`, `slippage`, `vtwap`, `range`, `returns`, `updownticks`, `run_structure`, `l1_*` and `l2_*`), summarized |
+
+The data tools take `exchange` (`binance-futures`, `okx-perps` or `hyperliquid-perps`), `symbol` (an Atlas id such as `perpetual-BTC-USDT:USDT`), `start_date` and `end_date` (UTC days, `YYYY-MM-DD`, end inclusive), `interval` (`15s` to `1d`, default `1h`), `timestamp`, `last_n` (latest rows to include, 0 to 50, default 10) and, for derivatives and metrics, `columns`.
+
+Errors from the API, such as a request outside the key's plan or a preview limit, are returned to the Agent as text so it can correct its next call.
+
+You can use `include_tools` or `exclude_tools` to modify the list of tools the agent has access to. Learn more about [selecting tools](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Tools](https://github.com/agno-agi/agno/blob/main/libs/agno/agno/tools/aperiodic.py)
+- [Cookbook example](https://github.com/agno-agi/agno/blob/main/cookbook/91_tools/aperiodic_tools.py)
+- [Aperiodic documentation and pricing](https://aperiodic.io/pricing)
+- [`aperiodic` Python client](https://github.com/aperiodic-io/client)
